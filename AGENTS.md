@@ -81,7 +81,7 @@ Use the seed users for manual checks:
   a local-only config edit that is not committed.
 - Defaults in `config.py`:
   - `OPENROUTER_BASE_URL=https://openrouter.ai/api/v1`
-  - `OPENROUTER_MODEL=anthropic/claude-sonnet-4.6`
+  - `OPENROUTER_MODEL=deepseek/deepseek-v4-pro-0813`
   - `OPENROUTER_TIMEOUT=120`
 
 ## Testing Expectations

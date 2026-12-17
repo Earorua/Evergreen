@@ -1,5 +1,6 @@
 import json
 import os
+import runpy
 import sqlite3
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ from unittest.mock import MagicMock, patch
 
 import blueprints.agent as agent_module
 from flask import Flask
+from jinja2 import ChoiceLoader, DictLoader
 
 from blueprints.agent import (
     _build_answer_prompt,
@@ -26,31 +28,62 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class AgentHelperTests(unittest.TestCase):
-    def test_default_openrouter_provider_configuration_is_requested_model(self):
-        expected_model = "anthropic/claude-sonnet-4.6"
-        expected_base_url = "https://openrouter.ai/api/v1"
+    def test_openrouter_catalog_and_default(self):
         expected_models = [
-            "anthropic/claude-sonnet-4.6",
-            "anthropic/claude-opus-4.6-fast",
-            "anthropic/claude-opus-4.7",
-            "openai/gpt-5.4",
-            "google/gemini-3.1-pro-preview",
-            "z-ai/glm-5.1",
+            "deepseek/deepseek-v4-pro-0813",
+            "moonshotai/kimi-k3.1-pro",
+            "deepseek/deepseek-v4.1-flash-1214",
+            "z-ai/glm-5.4",
+            "qwen/qwen4-35b-a3b",
+            "qwen/qwen3.8-2.4t-a95b",
+            "minimax/minimax-m3.1-flash",
+            "tencent/hy4",
+            "xiaomi/mimo-v2.6-pro",
         ]
-        config_py = (ROOT / "config.py").read_text(encoding="utf-8")
-        agent_py = (ROOT / "blueprints" / "agent.py").read_text(encoding="utf-8")
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}):
+            os.environ.pop("OPENROUTER_MODEL", None)
+            os.environ.pop("OPENROUTER_BASE_URL", None)
+            settings = runpy.run_path(str(ROOT / "config.py"))
 
-        self.assertIn("OPENROUTER_API_KEY = os.environ.get('OPENROUTER_API_KEY',", config_py)
-        self.assertIn(f"OPENROUTER_BASE_URL = os.environ.get('OPENROUTER_BASE_URL', '{expected_base_url}')", config_py)
-        self.assertIn(f"OPENROUTER_MODEL = os.environ.get('OPENROUTER_MODEL', '{expected_model}')", config_py)
-        self.assertIn("OPENROUTER_MODEL_OPTIONS", config_py)
-        self.assertIn("OPENROUTER_API_KEY", agent_py)
-        self.assertIn(expected_base_url, agent_py)
-        self.assertIn(expected_model, agent_py)
-        for model in expected_models:
+        self.assertEqual(settings["OPENROUTER_API_KEY"], "test-key")
+        self.assertEqual(settings["OPENROUTER_BASE_URL"], "https://openrouter.ai/api/v1")
+        self.assertEqual(settings["OPENROUTER_MODEL_OPTIONS"], expected_models)
+        self.assertEqual(settings["OPENROUTER_MODEL"], expected_models[0])
+        with Flask(__name__).app_context() as ctx:
+            self.assertEqual(agent_module._agent_model_options(), expected_models)
+            self.assertEqual(agent_module._select_agent_model({}), expected_models[0])
+            ctx.app.config["OPENROUTER_MODEL"] = "retired/model"
+            self.assertEqual(agent_module._select_agent_model({}), expected_models[0])
+            for model in expected_models:
+                with self.subTest(model=model):
+                    self.assertEqual(agent_module._select_agent_model({"model": model}), model)
+
+    def test_agent_model_dropdown_uses_catalog_ids_and_selected_override(self):
+        app = Flask(__name__, template_folder=str(ROOT / "templates"))
+        app.config.update(LOGIN_DISABLED=True, OPENROUTER_MODEL="moonshotai/kimi-k3.1-pro")
+        app.register_blueprint(agent_bp)
+        app.jinja_loader = ChoiceLoader([
+            DictLoader({"base.html": "{% block content %}{% endblock %}"}),
+            app.jinja_loader,
+        ])
+        with patch("blueprints.auth.current_user", new_callable=MagicMock) as user:
+            user.has_role.return_value = True
+            response = app.test_client().get("/agent")
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        select = html.split('id="agentModelSelect"', 1)[1].split("</select>", 1)[0]
+        self.assertEqual(select.count("<option "), len(agent_module.OPENROUTER_MODEL_OPTIONS))
+        self.assertEqual(select.count("selected"), 1)
+        self.assertIn('value="moonshotai/kimi-k3.1-pro" selected', select)
+        self.assertIn("Kimi K3.1 Pro", select)
+        self.assertIn("DeepSeek V4 Pro 0813", select)
+        translations = (ROOT / "static" / "js" / "i18n.js").read_text(encoding="utf-8")
+        for model, settings in agent_module.OPENROUTER_MODELS.items():
             with self.subTest(model=model):
-                self.assertIn(model, config_py)
-                self.assertIn(model, agent_py)
+                label = settings["label"]
+                self.assertIn(f'value="{model}"', select)
+                self.assertIn(f'data-i18n="{label}">{label}</option>', select)
+                self.assertIn(f"'{label}':", translations)
 
     def test_validate_readonly_sql_accepts_select_and_with(self):
         self.assertEqual(_validate_readonly_sql("SELECT * FROM donors"), "SELECT * FROM donors")
@@ -271,27 +304,26 @@ class AgentHelperTests(unittest.TestCase):
         self.assertEqual(result, "recovered")
         self.assertEqual(mock_open.call_count, 2)
 
-    def test_call_openrouter_uses_selected_model_override(self):
-        app, db_path = self._make_temp_app()
+    def test_call_openrouter_uses_selected_model_and_supported_reasoning_mode(self):
+        app = Flask(__name__)
         app.config["OPENROUTER_API_KEY"] = "test-key"
-        app.config["OPENROUTER_MODEL"] = "anthropic/claude-sonnet-4.6"
+        app.config["OPENROUTER_MODEL"] = "deepseek/deepseek-v4-pro-0813"
         response = MagicMock()
         response.__enter__.return_value = response
         response.read.return_value = json.dumps(
             {"choices": [{"message": {"content": " ok "}}]}
         ).encode("utf-8")
 
-        try:
-            with app.app_context():
-                with patch("blueprints.agent._open_openrouter_request", return_value=response) as mock_open:
-                    result = agent_module._call_openrouter("hello", model="openai/gpt-5.4")
-        finally:
-            os.unlink(db_path)
-
-        self.assertEqual(result, "ok")
-        request = mock_open.call_args.args[0]
-        payload = json.loads(request.data.decode("utf-8"))
-        self.assertEqual(payload["model"], "openai/gpt-5.4")
+        mandatory = {"z-ai/glm-5.4", "qwen/qwen3.8-2.4t-a95b", "minimax/minimax-m3.1-flash"}
+        with app.app_context(), patch("blueprints.agent._open_openrouter_request", return_value=response) as send:
+            for model in agent_module.OPENROUTER_MODEL_OPTIONS:
+                with self.subTest(model=model):
+                    result = agent_module._call_openrouter("hello", max_tokens=700, model=model)
+                    payload = json.loads(send.call_args.args[0].data)
+                    self.assertEqual(result, "ok")
+                    self.assertEqual(payload["model"], model)
+                    self.assertEqual(payload["max_tokens"], 700)
+                    self.assertEqual(payload["reasoning"], {"effort": "low"} if model in mandatory else {"enabled": False})
 
     def test_answer_prompt_requires_direct_answer_in_user_language(self):
         prompt = _build_answer_prompt(
@@ -347,7 +379,7 @@ class AgentHelperTests(unittest.TestCase):
                     "/api/agent/query",
                     json={
                         "question": "Who donated $100?",
-                        "model": "openai/gpt-5.4",
+                        "model": "deepseek/deepseek-v4.1-flash-1214",
                     },
                 )
         finally:
@@ -357,7 +389,7 @@ class AgentHelperTests(unittest.TestCase):
         self.assertEqual(mock_call.call_count, 2)
         for call in mock_call.call_args_list:
             with self.subTest(call=call):
-                self.assertEqual(call.kwargs["model"], "openai/gpt-5.4")
+                self.assertEqual(call.kwargs["model"], "deepseek/deepseek-v4.1-flash-1214")
 
     def test_agent_query_rejects_unsupported_model(self):
         app, db_path = self._make_temp_app()
@@ -414,7 +446,7 @@ class AgentHelperTests(unittest.TestCase):
             ) as mock_call:
                 response = app.test_client().post(
                     "/api/agent/query",
-                    json={"question": "How many staff members are also donors?"},
+                    json={"question": "How many staff members are also donors?", "model": "z-ai/glm-5.4"},
                 )
         finally:
             os.unlink(db_path)
@@ -422,6 +454,8 @@ class AgentHelperTests(unittest.TestCase):
         payload = response.get_json()
         self.assertEqual(response.status_code, 200)
         self.assertEqual(mock_call.call_count, 3)
+        for call in mock_call.call_args_list:
+            self.assertEqual(call.kwargs["model"], "z-ai/glm-5.4")
         self.assertNotIn("person_type", payload["sql"])
         self.assertEqual(payload["rows"], [{"count": 1}])
         repair_prompt = mock_call.call_args_list[1].args[0]
@@ -767,7 +801,7 @@ class AgentHelperTests(unittest.TestCase):
             DATABASE=db_path,
             OPENROUTER_API_KEY="",
             OPENROUTER_BASE_URL="https://openrouter.ai/api/v1",
-            OPENROUTER_MODEL="anthropic/claude-sonnet-4.6",
+            OPENROUTER_MODEL="deepseek/deepseek-v4-pro-0813",
             AGENT_ROW_LIMIT=50,
             LOGIN_DISABLED=True,
         )

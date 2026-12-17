@@ -412,7 +412,9 @@
           <label for="agentModelSelect" data-i18n="Model">Model</label>
           <select id="agentModelSelect" class="form-select form-select-sm agent-model-select" aria-label="Model">
             {% for model_option in model_options %}
-              <option value="{{ model_option }}" {% if model_option == model_name %}selected{% endif %}>{{ model_option }}</option>
+              {% set label = model_labels.get(model_option, model_option) %}
+              <option value="{{ model_option }}"{% if model_option == model_name %} selected{% endif %}
+                      title="{{ model_option }}" data-i18n="{{ label }}">{{ label }}</option>
             {% endfor %}
           </select>
         </div>

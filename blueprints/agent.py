@@ -7,6 +7,7 @@ from urllib import request as urlrequest
 from flask import Blueprint, current_app, jsonify, render_template, request
 from flask_login import current_user, login_required
 
+from config import DEFAULT_OPENROUTER_MODEL, OPENROUTER_MODEL_OPTIONS, OPENROUTER_MODELS
 from db import get_db
 from blueprints.auth import role_required
 from blueprints.bi import (
@@ -19,16 +20,6 @@ from blueprints.bi import (
 
 
 agent_bp = Blueprint("agent", __name__)
-
-DEFAULT_OPENROUTER_MODEL = "anthropic/claude-sonnet-4.6"
-OPENROUTER_MODEL_OPTIONS = [
-    "anthropic/claude-sonnet-4.6",
-    "anthropic/claude-opus-4.6-fast",
-    "anthropic/claude-opus-4.7",
-    "openai/gpt-5.4",
-    "google/gemini-3.1-pro-preview",
-    "z-ai/glm-5.1",
-]
 
 BLOCKED_SQL_WORDS = {
     "alter",
@@ -95,6 +86,7 @@ def agent_index():
         "agent/index.html",
         model_name=_default_agent_model(model_options),
         model_options=model_options,
+        model_labels={key: item["label"] for key, item in OPENROUTER_MODELS.items()},
         row_limit=current_app.config.get("AGENT_ROW_LIMIT", 200),
     )
 
@@ -654,13 +646,17 @@ def _build_answer_prompt(question, sql, columns, rows):
 def _call_openrouter(prompt, max_tokens=800, temperature=0.2, model=None):
     api_key = current_app.config.get("OPENROUTER_API_KEY", "")
     base_url = current_app.config.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/")
-    selected_model = model or current_app.config.get("OPENROUTER_MODEL", DEFAULT_OPENROUTER_MODEL)
+    selected_model = model or _default_agent_model()
     payload = {
         "model": selected_model,
         "messages": [{"role": "user", "content": prompt}],
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
+    # Reasoning shares the short SQL/answer output budget with the visible response.
+    if selected_model in OPENROUTER_MODELS:
+        required = OPENROUTER_MODELS[selected_model].get("reasoning_required", False)
+        payload["reasoning"] = {"effort": "low"} if required else {"enabled": False}
     req = urlrequest.Request(
         f"{base_url}/chat/completions",
         data=json.dumps(payload).encode("utf-8"),

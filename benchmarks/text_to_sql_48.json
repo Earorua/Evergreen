@@ -1,0 +1,210 @@
+[
+  {
+    "id": "01",
+    "domain": "人员",
+    "intent": "人员与捐赠者重合",
+    "unit": "人",
+    "sql": "SELECT COUNT(DISTINCT p.person_id) FROM persons p JOIN donors d ON LOWER(p.email) = LOWER(d.email)",
+    "expected": 6,
+    "questions": [
+      "How many persennel are also donors?",
+      "How many staff members are also donors?",
+      "机构全体人员中有多少人同时是捐赠者？"
+    ]
+  },
+  {
+    "id": "02",
+    "domain": "人员",
+    "intent": "雇员与捐赠者重合",
+    "unit": "人",
+    "sql": "SELECT COUNT(DISTINCT p.person_id) FROM persons p JOIN donors d ON LOWER(p.email) = LOWER(d.email) WHERE p.person_type = 'Employee'",
+    "expected": 3,
+    "questions": [
+      "How many employees are also donors?",
+      "How many employees are on the donor list?",
+      "机构的雇员中，有多少人也登记为捐赠者？"
+    ]
+  },
+  {
+    "id": "03",
+    "domain": "人员",
+    "intent": "志愿者与捐赠者重合",
+    "unit": "人",
+    "sql": "SELECT COUNT(DISTINCT p.person_id) FROM persons p JOIN donors d ON LOWER(p.email) = LOWER(d.email) WHERE p.person_type = 'Volunteer'",
+    "expected": 3,
+    "questions": [
+      "How many volunteers are also donors?",
+      "How many volunteers are on the donor list?",
+      "志愿者中有多少人也登记为捐赠者？"
+    ]
+  },
+  {
+    "id": "04",
+    "domain": "人员",
+    "intent": "全部人员记录",
+    "unit": "人",
+    "sql": "SELECT COUNT(*) FROM persons",
+    "expected": 8,
+    "questions": [
+      "How many personnel records are there?",
+      "How many team members are on file, including inactive ones?",
+      "人员档案里共有多少人，包括雇员和志愿者？"
+    ]
+  },
+  {
+    "id": "05",
+    "domain": "人员",
+    "intent": "全部雇员",
+    "unit": "人",
+    "sql": "SELECT COUNT(*) FROM persons WHERE person_type = 'Employee'",
+    "expected": 5,
+    "questions": [
+      "How many employee records are there?",
+      "How many employees are listed, including inactive ones?",
+      "共有多少名雇员，包括非在职雇员？"
+    ]
+  },
+  {
+    "id": "06",
+    "domain": "人员",
+    "intent": "全部志愿者",
+    "unit": "人",
+    "sql": "SELECT COUNT(*) FROM persons WHERE person_type = 'Volunteer'",
+    "expected": 3,
+    "questions": [
+      "How many volunteers are there?",
+      "How many people are registered as volunteers?",
+      "有多少人的人员类型是志愿者？"
+    ]
+  },
+  {
+    "id": "07",
+    "domain": "捐赠",
+    "intent": "现金捐赠人数，去重",
+    "unit": "人",
+    "sql": "SELECT COUNT(DISTINCT donor_id) FROM donations WHERE donation_type = 'Cash'",
+    "expected": 13,
+    "questions": [
+      "How many distinct donors gave cash?",
+      "How many contributors made at least one cash donation?",
+      "至少捐过一次现金的捐赠者有多少人？"
+    ]
+  },
+  {
+    "id": "08",
+    "domain": "捐赠",
+    "intent": "现金捐赠笔数",
+    "unit": "笔",
+    "sql": "SELECT COUNT(*) FROM donations WHERE donation_type = 'Cash'",
+    "expected": 16,
+    "questions": [
+      "How many cash donations were made?",
+      "How many donation records list Cash as the payment method?",
+      "以现金方式收到的捐赠共有几笔？"
+    ]
+  },
+  {
+    "id": "09",
+    "domain": "捐赠",
+    "intent": "累计捐赠额",
+    "unit": "美元",
+    "sql": "SELECT SUM(amount) FROM donations",
+    "expected": 78550,
+    "questions": [
+      "What is the total donation amount?",
+      "How much have contributors donated in all?",
+      "所有捐赠记录的金额合计是多少？"
+    ]
+  },
+  {
+    "id": "10",
+    "domain": "捐赠",
+    "intent": "指定方式无匹配",
+    "unit": "笔",
+    "sql": "SELECT COUNT(*) FROM donations WHERE donation_type = 'Credit Card'",
+    "expected": 0,
+    "questions": [
+      "How many donations used Credit Card?",
+      "How many contributions were paid by credit card?",
+      "使用信用卡捐赠的记录有几笔？"
+    ]
+  },
+  {
+    "id": "11",
+    "domain": "活动",
+    "intent": "已结束活动的捐赠者",
+    "unit": "人",
+    "sql": "SELECT COUNT(DISTINCT de.donor_id) FROM donors_events de JOIN events e ON e.event_id = de.event_id WHERE e.status = 'completed'",
+    "expected": 9,
+    "questions": [
+      "How many distinct donors attended completed events?",
+      "How many donors took part in at least one completed event?",
+      "至少参加过一场已完成活动的捐赠者有多少人？"
+    ]
+  },
+  {
+    "id": "12",
+    "domain": "礼品",
+    "intent": "按单位成本计库存价值",
+    "unit": "美元",
+    "sql": "SELECT SUM(current_stock * unit_cost) FROM gifts",
+    "expected": 7700,
+    "questions": [
+      "What is the total inventory value at cost?",
+      "What is the current gift stock worth at unit cost?",
+      "按单位成本计算，现有礼品库存总价值是多少？"
+    ]
+  },
+  {
+    "id": "13",
+    "domain": "礼品",
+    "intent": "低于最低库存的品种",
+    "unit": "种",
+    "sql": "SELECT COUNT(*) FROM gifts WHERE current_stock < min_stock_level",
+    "expected": 0,
+    "questions": [
+      "How many gifts are below their minimum stock level?",
+      "How many gift items have fewer units than their stock minimum?",
+      "当前库存严格低于最低库存的礼品有几种？"
+    ]
+  },
+  {
+    "id": "14",
+    "domain": "财务",
+    "intent": "拨款与其他收入之和",
+    "unit": "美元",
+    "sql": "SELECT SUM(amount) FROM (SELECT amount FROM grants UNION ALL SELECT amount FROM other_income)",
+    "expected": 80050,
+    "questions": [
+      "What is total income from grants and other income?",
+      "How much revenue came from grants and other income combined?",
+      "把拨款和其他收入合在一起，总金额是多少？"
+    ]
+  },
+  {
+    "id": "15",
+    "domain": "排班",
+    "intent": "标记为缺勤的班次",
+    "unit": "次",
+    "sql": "SELECT COUNT(*) FROM schedules WHERE \"is_absent\t\" = 1",
+    "expected": 1,
+    "questions": [
+      "How many shifts were marked absent?",
+      "How many schedule records indicate an absence?",
+      "排班中有多少次被标记为缺勤？"
+    ]
+  },
+  {
+    "id": "16",
+    "domain": "排班",
+    "intent": "状态为已完成的班次",
+    "unit": "次",
+    "sql": "SELECT COUNT(*) FROM schedules WHERE status = 'completed'",
+    "expected": 9,
+    "questions": [
+      "How many shifts have completed status?",
+      "How many schedule records are marked completed?",
+      "状态为已完成的排班有几次？"
+    ]
+  }
+]

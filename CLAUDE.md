@@ -126,10 +126,11 @@ python app.py
 
 ## AI Agent Configuration
 - `/agent` is available to admin, finance, and event coordinator users.
-- `config.py` defines `OPENROUTER_API_KEY`, `OPENROUTER_BASE_URL`, `OPENROUTER_MODEL`, `OPENROUTER_MODEL_OPTIONS`, `OPENROUTER_TIMEOUT`, and `AGENT_ROW_LIMIT`.
-- The default model is `anthropic/claude-sonnet-4.6`; selectable models are `anthropic/claude-sonnet-4.6`, `anthropic/claude-opus-4.6-fast`, `anthropic/claude-opus-4.7`, `openai/gpt-5.4`, `google/gemini-3.1-pro-preview`, and `z-ai/glm-5.1`; the default base URL is `https://openrouter.ai/api/v1`.
-- `OPENROUTER_API_KEY` is intentionally blank by default; set it directly in `config.py` for this private project or provide it through the environment.
+- `config.py` defines `OPENROUTER_MODELS`. Its keys supply `OPENROUTER_MODEL_OPTIONS` for the Agent dropdown, the query API, and the benchmark's `--model` flag. See USER_MANUAL.md §16.1 for all nine open-weight models.
+- The default is `deepseek/deepseek-v4-pro-0813` at `https://openrouter.ai/api/v1`. Set `OPENROUTER_MODEL` to a listed ID to override it. Empty or retired IDs fall back to the first entry. Requests use low reasoning effort for models that require reasoning and disable it otherwise.
+- Set `OPENROUTER_API_KEY` in the local environment before running the Agent or benchmark. Keep credentials out of version control.
 - The agent sends database schema and user questions to OpenRouter, validates that generated SQL is a single read-only SQLite `SELECT` or `WITH` statement, applies a row limit, executes it against `elder_care.db`, then asks the model to summarize the returned rows.
+- Run `python -m benchmarks.text_to_sql` for a paid OpenRouter evaluation of 48 questions on a read-only in-memory snapshot. A uses schema only, B adds business notes and enums, C adds aliases and BI metadata, and D conditionally repairs C's exact draft. The script checks the reference answers before generation and writes resumable results under `benchmark_results/`. See USER_MANUAL.md §16.5.
 
 ## Completed Work
 1. Built complete Flask project framework (9 blueprints, 20+ template pages)
