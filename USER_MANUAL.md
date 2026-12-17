@@ -496,7 +496,7 @@ AI Agent 用于通过自然语言查询 SQLite 数据库。用户输入问题后
 - 在启动 Flask 前设置环境变量 `OPENROUTER_API_KEY`，已配置的密钥可以继续使用
 - 默认接口地址为 `https://openrouter.ai/api/v1`
 - 默认使用 **DeepSeek V4 Pro 0813**。可在 AI Agent 页面右侧的「模型」下拉框中切换
-- 如需更改网页和评测脚本的默认模型，将环境变量 `OPENROUTER_MODEL` 设为下表中的模型 ID 并重启应用。留空或使用已移除的 ID 时，系统回退到 DeepSeek V4 Pro 0813
+- 如需更改默认模型，将环境变量 `OPENROUTER_MODEL` 设为下表中的模型 ID 并重启应用。留空或使用已移除的 ID 时，系统回退到 DeepSeek V4 Pro 0813
 - 默认超时时间为 120 秒
 - 默认结果行数限制为 200 行
 
@@ -512,7 +512,7 @@ AI Agent 用于通过自然语言查询 SQLite 数据库。用户输入问题后
 | 腾讯混元 Hy4 | `tencent/hy4` |
 | 小米 MiMo-V2.6-Pro | `xiaomi/mimo-v2.6-pro` |
 
-这 9 款模型均已公开权重，通过 OpenRouter 调用仍会计费。为给 SQL 和回答留出输出空间，GLM-5.4、Qwen3.8 2.4T A95B 和 MiniMax M3.1 Flash 使用低强度推理，其余模型关闭额外推理。网页和评测采用相同设置。
+这 9 款模型均已公开权重，通过 OpenRouter 调用仍会计费。为给 SQL 和回答留出输出空间，GLM-5.4、Qwen3.8 2.4T A95B 和 MiniMax M3.1 Flash 使用低强度推理，其余模型关闭额外推理。
 
 如果页面提示 `Set OPENROUTER_API_KEY in config.py before using the AI Agent.`，说明当前 Flask 进程没有读到 API Key。配置后请重新启动 `python app.py`。
 
@@ -538,31 +538,6 @@ AI Agent 只允许执行只读查询。系统会拒绝 `INSERT`、`UPDATE`、`DE
 - **请求超时**：问题过宽或模型响应较慢时可能超时，可缩小问题范围，或在 `config.py` 中调大 `OPENROUTER_TIMEOUT`。
 - **连接失败**：检查网络、代理、`OPENROUTER_BASE_URL`、`OPENROUTER_MODEL` 或页面选择的模型是否正确。
 - **SQL 被拒绝**：说明模型生成了非只读 SQL 或多条 SQL。换一种更明确的问题重试，例如指定要查询的对象和统计口径。
-
-### 16.5 Text-to-SQL 消融评测
-
-在项目根目录设置好 `OPENROUTER_API_KEY` 后运行以下命令，无需启动 Flask。
-
-```bash
-python -m benchmarks.text_to_sql
-```
-
-脚本使用 `benchmarks/text_to_sql_48.json` 中的 16 组、48 个中英文问题。它先把示例库只读复制到内存，逐一核对参考 SQL 和评测表中的数值。若答案不符，脚本会在调用模型前停止。可用 `--database 路径` 指定与提交 `b721506` 对应的示例库。
-
-| 组别 | 生成 SQL 时提供的信息 | 语义修复 |
-| --- | --- | --- |
-| A | 表名、列名和类型 | 关闭 |
-| B | A 加业务规则、表关联及实际枚举值 | 关闭 |
-| C | B 加近义词词典和 BI 元数据 | 关闭 |
-| D | 直接复用 C 的初稿 | 仅检测到枚举问题时修复一次 |
-
-四组共享模型、JSON 格式修复和只读校验。每轮有 144 次初始生成请求，格式修复、语义修复和网络重试会增加调用次数和费用。模型会收到问题和对应组的数据库上下文。参考答案及执行结果仅在本机用于评分。可用 `--model moonshotai/kimi-k3.1-pro` 选择 Kimi，或使用 16.1 节中的其他 ID。用 `--repeats 3` 重复三轮。
-
-每次评测在 `benchmark_results/` 下创建独立目录。每题完成后，`details.json` 保存四组 SQL、结果、错误和修复原因。中断后用 `python -m benchmarks.text_to_sql --resume 上次输出目录` 继续，保留原有模型、轮数及数据库参数。未完成的一题会重新生成。
-
-完成后查看 `summary.json` 和 `scores.csv`。CSV 每轮的 48 行按原评测表排列，F 至 J 列可直接粘贴到「逐题记录」的 F8:J55。
-
-每题必须返回一行一列的数值，0 有效，空结果、错误和超时均计错。净提升按同题的「错变对数减对变错数」除以总题数计算，单位为百分点。三问全对率按每轮每个意图统计。修复成功率只以触发修复且 C 答错的题为分母。数值相同仍可能用错条件，可在明细中复核 SQL。
 
 ---
 

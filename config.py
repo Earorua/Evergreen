@@ -8,7 +8,7 @@ DATABASE = os.environ.get('DATABASE', os.path.join(BASE_DIR, 'elder_care.db'))
 # Set OPENROUTER_API_KEY in your environment or paste it here before using the AI Agent.
 OPENROUTER_API_KEY = os.environ.get('OPENROUTER_API_KEY', '')
 OPENROUTER_BASE_URL = os.environ.get('OPENROUTER_BASE_URL', 'https://openrouter.ai/api/v1')
-# Pin open-weight releases so the Agent and the benchmark use the same IDs.
+# Pin open-weight releases for the Agent dropdown and query API.
 # The first entry is the default. Reasoning requirements come from OpenRouter's /models.
 OPENROUTER_MODELS = {
     'deepseek/deepseek-v4-pro-0813': {'label': 'DeepSeek V4 Pro 0813'},
